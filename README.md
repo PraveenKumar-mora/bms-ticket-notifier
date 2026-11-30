@@ -2,7 +2,7 @@
 
 Automatically monitors [BookMyShow](https://in.bookmyshow.com) for ticket availability and sends you an email alert when something changes.
 
-Runs every n minutes via GitHub Actions. (You can set it via cron jobs, tho GH Actions doesn't kick in accurately)
+Runs on GitHub Actions every 5 minutes. GitHub-hosted scheduled workflows cannot run every minute, and scheduled runs may be delayed during periods of high load.
 
 ## How It Works
 
@@ -24,22 +24,15 @@ Go to **Settings → Secrets and variables → Actions** and add:
 | `RESEND_FROM_EMAIL` | Email address to send notifications (use your own domain email or anything@resend.dev) |
 | `RESEND_TO_EMAIL` | Email address to receive notifications |
 
-### 3. Set GitHub Variables
+### 3. Monitoring configuration
 
-Go to **Settings → Secrets and variables → Actions → Variables** and add:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `BMS_URL` | BookMyShow ticket page URL | `https://in.bookmyshow.com/movies/chennai/.../ET00123456` |
-| `BMS_DATES` | Dates to monitor (YYYYMMDD, comma-separated). Leave empty to auto-detect from URL. | `20260318,20260319` |
-| `BMS_THEATRE` | Filter by theatre name (substring match, comma-separated) | `PVR,IMAX` |
-| `BMS_TIME` | Filter by time period (comma-separated) | `evening,night` |
+The workflow is configured to monitor **Avengers: Doomsday** at Rakki Cinemas in Chennai for **December 17, 2026**. To change the movie, date, theatre, or time filter, edit the `BMS_URL`, `BMS_DATES`, `BMS_THEATRE`, and `BMS_TIME` values in `.github/workflows/bms-checker.yml`.
 
 **Time periods:** `morning` (6–12), `afternoon` (12–16), `evening` (16–19), `night` (19–24)
 
 ### 4. Trigger the workflow
 
-Go to **Actions → BMS Ticket Checker** and click **Run workflow**, or wait for it to run automatically every 30 minutes.
+Go to **Actions → BMS Ticket Checker** and click **Run workflow**, or wait for it to run automatically every 5 minutes.
 
 ## Local Usage
 

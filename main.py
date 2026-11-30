@@ -31,7 +31,7 @@ CONFIG = {
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "aviiciii@resend.dev")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "")
 
 STATE_FILE = "bms_state.json"
 
@@ -44,6 +44,7 @@ AVAIL_STATUS_MAP = {
     "2": ("FILLING FAST","🟠"),
     "3": ("AVAILABLE",   "🟢"),
 }
+AVAILABLE_STATUSES = {"1", "2", "3"}
 
 DATE_STYLE_MAP = {
     "date-selected": "BOOKABLE",
@@ -347,21 +348,28 @@ def build_state(shows, dates):
 def detect_changes(old_state, new_state):
     changes = []
 
+    old_shows = old_state.get("shows", {})
+    new_shows = new_state.get("shows", {})
+    available_show_dates = {
+        show["date"] for show in new_shows.values()
+        if show["status"] in AVAILABLE_STATUSES
+    }
+
     # New dates opening
     old_dates = old_state.get("dates", {})
     new_dates = new_state.get("dates", {})
     for dc, status in new_dates.items():
         old_status = old_dates.get(dc)
-        if (old_status == "NOT_OPEN"
+        if (dc in available_show_dates
+                and old_status == "NOT_OPEN"
                 and status in ("BOOKABLE", "AVAILABLE")):
             changes.append(f"📅 NEW DATE OPENED: {dc}")
-
-    old_shows = old_state.get("shows", {})
-    new_shows = new_state.get("shows", {})
 
     # New showtimes
     for key in set(new_shows) - set(old_shows):
         s = new_shows[key]
+        if s["status"] not in AVAILABLE_STATUSES:
+            continue
         changes.append(
             f"🆕 NEW: {s['venue']} {s['time']} [{s['date']}] "
             f"— {s['cat']} ₹{s['price']}"
@@ -370,7 +378,8 @@ def detect_changes(old_state, new_state):
     # Sold out → available
     for key, new_s in new_shows.items():
         old_s = old_shows.get(key)
-        if old_s and old_s["status"] == "0" and new_s["status"] != "0":
+        if (old_s and old_s["status"] == "0"
+                and new_s["status"] in AVAILABLE_STATUSES):
             lbl, ico = AVAIL_STATUS_MAP.get(
                 new_s["status"], ("UNKNOWN", "⚪")
             )
@@ -392,11 +401,19 @@ def _cat_status_label(status):
 def send_email(subject, changes, shows, movie_info):
     api_key = RESEND_API_KEY.strip()
     to = RESEND_TO_EMAIL.strip()
-    frm = RESEND_FROM_EMAIL.strip() or "onboarding@resend.dev"
+    frm = RESEND_FROM_EMAIL.strip()
 
-    if not api_key or not to:
-        print("  ⚠️  Skipping email — RESEND_API_KEY or RESEND_TO_EMAIL not set.")
-        return
+    missing = [
+        name for name, value in (
+            ("RESEND_API_KEY", api_key),
+            ("RESEND_TO_EMAIL", to),
+            ("RESEND_FROM_EMAIL", frm),
+        )
+        if not value
+    ]
+    if missing:
+        print(f"  ❌ Missing email configuration: {', '.join(missing)}")
+        sys.exit(1)
 
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
     movie_name = movie_info.get("name", "Movie")
@@ -569,7 +586,11 @@ def main():
         if movie_info["name"] == "Unknown":
             movie_info = parse_movie_info(data)
 
-        all_dates.extend(parse_dates(data))
+        parsed_dates = parse_dates(data)
+        all_dates.extend(
+            date for date in parsed_dates
+            if not dc or date.date_code == dc
+        )
         all_shows.extend(parse_shows(data))
 
     if not all_shows:
@@ -591,11 +612,7 @@ def main():
     new_state = build_state(filtered, all_dates)
     old_state = load_state()
 
-    changes = []
-    if old_state:
-        changes = detect_changes(old_state, new_state)
-
-    save_state(new_state)
+    changes = detect_changes(old_state, new_state)
 
     if changes:
         print(f"\n  ⚡ {len(changes)} change(s) detected:")
@@ -607,6 +624,8 @@ def main():
         )
     else:
         print("  ✅ No changes since last check.")
+
+    save_state(new_state)
 
     # Print current status
     print(f"\n  Current status ({len(filtered)} shows):")

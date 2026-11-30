@@ -2,8 +2,8 @@ name: BMS Ticket Checker
 
 on:
   schedule:
-    # Every 30 minutes
-    - cron: '*/30 * * * *'
+    # GitHub Actions scheduled workflows have a 5-minute minimum interval.
+    - cron: '*/5 * * * *'
   workflow_dispatch:  # Manual trigger button
 
 jobs:
@@ -30,10 +30,10 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
-          BMS_URL: ${{ vars.BMS_URL }}
-          BMS_DATES: ${{ vars.BMS_DATES }}
-          BMS_THEATRE: ${{ vars.BMS_THEATRE }}
-          BMS_TIME: ${{ vars.BMS_TIME }}
+          BMS_URL: https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/ET00526312
+          BMS_DATES: '20261217'
+          BMS_THEATRE: Rakki
+          BMS_TIME: ''
         run: uv run main.py
 
       - name: Commit updated state
