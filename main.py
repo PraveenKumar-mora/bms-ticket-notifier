@@ -575,12 +575,14 @@ def main():
     all_shows = []
     all_dates = []
     movie_info = {"name": "Unknown", "language": ""}
+    failed_dates = []
 
     for dc in date_list:
         data = fetch_bms(event_code, dc, region_code,
                          region_slug_r, lat, lon, geohash)
-        if not data:
+        if data is None:
             print(f"  ⚠️  No data for date {dc or '(default)'}")
+            failed_dates.append(dc)
             continue
 
         if movie_info["name"] == "Unknown":
@@ -593,8 +595,13 @@ def main():
         )
         all_shows.extend(parse_shows(data))
 
+    if failed_dates:
+        failed = ", ".join(dc or "(default)" for dc in failed_dates)
+        print(f"  ❌ BMS data fetch failed for: {failed}")
+        sys.exit(1)
+
     if not all_shows:
-        print("  ❌ No showtimes found.")
+        print("  ✅ BMS responded, but no showtimes are listed.")
         sys.exit(0)
 
     print(f"  🎬 {movie_info['name']}  {movie_info['language']}")

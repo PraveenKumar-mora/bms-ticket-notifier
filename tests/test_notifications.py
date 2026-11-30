@@ -82,6 +82,25 @@ class DetectChangesTests(unittest.TestCase):
 
         self.assertEqual(error.exception.code, 1)
 
+    def test_main_fails_when_bms_fetch_fails(self):
+        config = {
+            "url": (
+                "https://in.bookmyshow.com/movies/chennai/"
+                "avengers-doomsday/buytickets/ET00526312"
+            ),
+            "dates": "20261217",
+            "theatre": "Rakki",
+            "time_period": "",
+        }
+        with (
+            patch.object(main, "CONFIG", config),
+            patch.object(main, "fetch_bms", return_value=None),
+        ):
+            with self.assertRaises(SystemExit) as error:
+                main.main()
+
+        self.assertEqual(error.exception.code, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
