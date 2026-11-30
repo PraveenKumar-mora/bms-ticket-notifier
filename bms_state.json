@@ -1,29 +1,4 @@
 {
-  "shows": {
-    "RAKK|1978|20260720|Premium": {
-      "venue": "Rakki Cinemas: OMR, Kelambakkam",
-      "time": "07:20 PM",
-      "date": "20260720",
-      "cat": "Premium",
-      "price": "190.00",
-      "status": "3"
-    },
-    "RAKK|1978|20260720|Elite": {
-      "venue": "Rakki Cinemas: OMR, Kelambakkam",
-      "time": "07:20 PM",
-      "date": "20260720",
-      "cat": "Elite",
-      "price": "150.00",
-      "status": "3"
-    }
-  },
-  "dates": {
-    "20260718": "AVAILABLE",
-    "20260719": "AVAILABLE",
-    "20260720": "BOOKABLE",
-    "20260721": "AVAILABLE",
-    "20260722": "AVAILABLE",
-    "20260723": "NOT_OPEN",
-    "20260724": "NOT_OPEN"
-  }
+  "shows": {},
+  "dates": {}
 }

@@ -605,11 +605,26 @@ def main():
         sys.exit(1)
 
     if not all_shows:
-        print("  ✅ BMS responded, but no showtimes are listed.")
+        print("  ⚠️ No showtimes extracted.")
+        print("  DEBUG: Top-level response keys:", list(data.keys()))
+        print("  DEBUG: Data keys:", list(data.get("data", {}).keys()))
+        print("  DEBUG: Showtime widgets:",
+            len(data.get("data", {}).get("showtimeWidgets", [])))
+        print("  DEBUG: Date widgets:",
+            len(data.get("data", {}).get("topStickyWidgets", [])))
         sys.exit(0)
 
     print(f"  🎬 {movie_info['name']}  {movie_info['language']}")
 
+    print(f"\nDEBUG: Total raw showtimes: {len(all_shows)}")
+
+    for s in all_shows:
+        print(
+            f"DEBUG: Venue={s.venue_name!r} | "
+            f"Date={s.date_code!r} | "
+            f"Time={s.time!r} | "
+            f"TimeCode={s.time_code!r}"
+        )
     # Apply filters
     filtered = filter_shows(
         all_shows,
