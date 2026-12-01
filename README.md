@@ -22,6 +22,7 @@ Go to **Settings → Secrets and variables → Actions** and add:
 |--------|-------------|
 | `GMAIL_ADDRESS` | Gmail address used to send and receive alerts |
 | `GMAIL_APP_PASSWORD` | Gmail app password (requires 2-Step Verification) |
+| `GMAIL_CC` | Optional comma-separated CC addresses |
 
 ### 3. Monitoring configuration
 
@@ -42,7 +43,7 @@ uv sync --frozen
 uv run --env-file .env main.py
 ```
 
-Keep `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in the local `.env` file; do not commit it. For GitHub Actions, configure them as repository Actions secrets instead.
+Keep `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and optionally `GMAIL_CC` in the local `.env` file; do not commit it. For GitHub Actions, configure them as repository Actions secrets instead.
 
 ## Notifications
 

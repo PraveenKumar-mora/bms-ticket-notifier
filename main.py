@@ -32,6 +32,7 @@ CONFIG = {
 
 GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "")
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
+GMAIL_CC = os.getenv("GMAIL_CC", "")
 
 STATE_FILE = "bms_state.json"
 
@@ -558,6 +559,10 @@ def send_email(subject, changes, shows, movie_info):
     try:
         gmail_address = GMAIL_ADDRESS.strip()
         app_password = "".join(GMAIL_APP_PASSWORD.split())
+        cc_addresses = [
+            address.strip() for address in GMAIL_CC.split(",")
+            if address.strip()
+        ]
         missing = [
             name for name, value in (
                 ("GMAIL_ADDRESS", gmail_address),
@@ -572,6 +577,8 @@ def send_email(subject, changes, shows, movie_info):
         msg = EmailMessage()
         msg["From"] = gmail_address
         msg["To"] = gmail_address
+        if cc_addresses:
+            msg["Cc"] = ", ".join(cc_addresses)
         msg["Subject"] = subject
         msg.set_content(plain)
         msg.add_alternative(html, subtype="html")
@@ -579,9 +586,10 @@ def send_email(subject, changes, shows, movie_info):
         with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
             server.starttls()
             server.login(gmail_address, app_password)
-            server.send_message(msg)
+            server.send_message(msg, to_addrs=[gmail_address, *cc_addresses])
 
-        print(f"  ✅ Email sent to {gmail_address}")
+        print(f"  ✅ Email sent to {gmail_address}"
+              + (" with CC recipients" if cc_addresses else ""))
     except (OSError, smtplib.SMTPException) as e:
         print(f"  ❌ Email delivery failed: {e}")
         sys.exit(1)
