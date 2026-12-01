@@ -115,6 +115,9 @@ class DetectChangesTests(unittest.TestCase):
         with (
             patch.object(main, "GMAIL_ADDRESS", "alerts@gmail.com"),
             patch.object(main, "GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop"),
+            patch.object(
+                main, "GMAIL_CC", "first@example.com, second@example.com"
+            ),
             patch.object(main.smtplib, "SMTP") as smtp,
         ):
             smtp.return_value.__enter__.return_value = server
@@ -125,6 +128,17 @@ class DetectChangesTests(unittest.TestCase):
         server.login.assert_called_once_with("alerts@gmail.com", "abcdefghijklmnop")
         sent_message = server.send_message.call_args.args[0]
         self.assertEqual(sent_message["To"], "alerts@gmail.com")
+        self.assertEqual(
+            sent_message["Cc"], "first@example.com, second@example.com"
+        )
+        self.assertEqual(
+            server.send_message.call_args.kwargs["to_addrs"],
+            [
+                "alerts@gmail.com",
+                "first@example.com",
+                "second@example.com",
+            ],
+        )
         self.assertIn("DOOMS Day Emergency", sent_message["Subject"])
 
     def test_main_fails_when_bms_fetch_fails(self):
