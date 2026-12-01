@@ -23,10 +23,7 @@ from curl_cffi import requests as cffi_requests
 # CONFIGURATION — edit these or set via env vars
 # ──────────────────────────────────────────────────────────────────────
 CONFIG = {
-    "url": os.getenv(
-        "BMS_URL",
-        "https://in.bookmyshow.com/movies/chennai/dhurandhar-the-revenge/buytickets/ET00478890"
-    ),
+    "url": os.getenv("BMS_URL", "").strip(),
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
@@ -598,6 +595,10 @@ def main():
     print(f"[{now_str}] BMS Ticket Checker — CI mode")
 
     # Parse config
+    if not CONFIG["url"]:
+        print("  ❌ BMS_URL is required. Set it to the BookMyShow movie URL.")
+        sys.exit(1)
+
     parsed = parse_bms_url(CONFIG["url"])
     event_code = parsed["event_code"]
     region_slug = parsed["region_slug"]

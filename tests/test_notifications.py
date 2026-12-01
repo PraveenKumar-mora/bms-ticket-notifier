@@ -125,6 +125,15 @@ class DetectChangesTests(unittest.TestCase):
 
         self.assertEqual(error.exception.code, 1)
 
+    def test_main_requires_bms_url(self):
+        with (
+            patch.object(main, "CONFIG", {"url": ""}),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main.main()
+
+        self.assertEqual(error.exception.code, 1)
+
 
 class DynamicDateFetchTests(unittest.TestCase):
     def test_fetches_today_and_all_bms_dates_without_fallback_duplicates(self):

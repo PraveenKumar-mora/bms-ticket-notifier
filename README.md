@@ -25,7 +25,7 @@ Go to **Settings → Secrets and variables → Actions** and add:
 
 ### 3. Monitoring configuration
 
-The workflow monitors **Avengers: Doomsday** at Rakki Cinemas in Chennai. Every run checks today's date in Chennai and all currently listed BookMyShow dates. To change the movie, theatre, or time filter, edit the `BMS_URL`, `BMS_THEATRE`, and `BMS_TIME` values in `.github/workflows/bms-checker.yml`. Set `BMS_DATES` only if you intentionally want to restrict monitoring to specific dates.
+Set the repository Actions variable `BMS_URL` to the BookMyShow URL for the movie to monitor. Set `BMS_THEATRE` in the workflow to `Rakki`. Every run checks today's date in Chennai and all dates currently listed by BookMyShow. The movie can be changed by updating `BMS_URL`, without editing the workflow.
 
 **Time periods:** `morning` (6–12), `afternoon` (12–16), `evening` (16–19), `night` (19–24)
 
