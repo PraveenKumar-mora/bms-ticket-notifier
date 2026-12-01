@@ -16,7 +16,7 @@ from html import escape
 from datetime import datetime
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
-import requests
+from zoneinfo import ZoneInfo
 from curl_cffi import requests as cffi_requests
 
 # ──────────────────────────────────────────────────────────────────────
@@ -35,9 +35,6 @@ CONFIG = {
 
 GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "")
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "")
-RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
 
 STATE_FILE = "bms_state.json"
 
@@ -274,7 +271,7 @@ def parse_shows(data):
 
 
 def fetch_dynamic_schedule(
-    event_code, region_code, region_slug, lat, lon, geohash
+    event_code, region_code, region_slug, lat, lon, geohash, today_code
 ):
     initial_data = fetch_bms(
         event_code, "", region_code, region_slug, lat, lon, geohash
@@ -286,10 +283,11 @@ def fetch_dynamic_schedule(
     shows = parse_shows(initial_data)
     show_dates = {show.date_code for show in shows if show.date_code}
     date_codes = list(dict.fromkeys(
-        date.date_code
-        for date in dates
-        if re.fullmatch(r"\d{8}", date.date_code)
-        and date.status != "NOT_OPEN"
+        [today_code] + [
+            date.date_code
+            for date in dates
+            if re.fullmatch(r"\d{8}", date.date_code)
+        ]
     ))
     failed_dates = []
 
@@ -304,7 +302,10 @@ def fetch_dynamic_schedule(
             failed_dates.append(date_code)
             continue
 
-        date_shows = parse_shows(data)
+        date_shows = [
+            show for show in parse_shows(data)
+            if show.date_code == date_code
+        ]
         shows.extend(date_shows)
         show_dates.update(
             show.date_code for show in date_shows if show.date_code
@@ -558,45 +559,6 @@ def send_email(subject, changes, shows, movie_info):
     plain = "\n".join(plain_lines)
 
     try:
-        resend_api_key = RESEND_API_KEY.strip()
-        resend_from_email = RESEND_FROM_EMAIL.strip()
-        resend_to_email = RESEND_TO_EMAIL.strip()
-
-        if resend_api_key:
-            missing = [
-                name for name, value in (
-                    ("RESEND_FROM_EMAIL", resend_from_email),
-                    ("RESEND_TO_EMAIL", resend_to_email),
-                )
-                if not value
-            ]
-            if missing:
-                print(f"  ❌ Missing email configuration: {', '.join(missing)}")
-                sys.exit(1)
-
-            response = requests.post(
-                "https://api.resend.com/emails",
-                headers={
-                    "Authorization": f"Bearer {resend_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "from": resend_from_email,
-                    "to": [resend_to_email],
-                    "subject": subject,
-                    "text": plain,
-                    "html": html,
-                },
-                timeout=20,
-            )
-            if not response.ok:
-                detail = response.text.strip() or str(response.status_code)
-                print(f"  ❌ Resend email failed: {detail}")
-                sys.exit(1)
-
-            print(f"  ✅ Email sent to {resend_to_email}")
-            return
-
         gmail_address = GMAIL_ADDRESS.strip()
         app_password = "".join(GMAIL_APP_PASSWORD.split())
         missing = [
@@ -623,7 +585,7 @@ def send_email(subject, changes, shows, movie_info):
             server.send_message(msg)
 
         print(f"  ✅ Email sent to {gmail_address}")
-    except (OSError, smtplib.SMTPException, requests.RequestException) as e:
+    except (OSError, smtplib.SMTPException) as e:
         print(f"  ❌ Email delivery failed: {e}")
         sys.exit(1)
 
@@ -668,8 +630,12 @@ def main():
     failed_dates = []
 
     if date_list is None:
+        today_code = datetime.now(
+            ZoneInfo("Asia/Kolkata")
+        ).strftime("%Y%m%d")
         data, all_dates, all_shows, failed_dates = fetch_dynamic_schedule(
-            event_code, region_code, region_slug_r, lat, lon, geohash
+            event_code, region_code, region_slug_r, lat, lon, geohash,
+            today_code,
         )
         if data is not None:
             movie_info = parse_movie_info(data)

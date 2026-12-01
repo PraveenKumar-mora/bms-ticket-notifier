@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import main
 
@@ -83,30 +83,28 @@ class DetectChangesTests(unittest.TestCase):
         with (
             patch.object(main, "GMAIL_ADDRESS", ""),
             patch.object(main, "GMAIL_APP_PASSWORD", ""),
-            patch.object(main, "RESEND_API_KEY", ""),
-            patch.object(main, "RESEND_FROM_EMAIL", ""),
-            patch.object(main, "RESEND_TO_EMAIL", ""),
         ):
             with self.assertRaises(SystemExit) as error:
                 main.send_email("subject", [], [], {})
 
         self.assertEqual(error.exception.code, 1)
 
-    def test_resend_email_is_sent_with_configured_credentials(self):
-        response = Mock(ok=True)
+    def test_gmail_email_is_sent_with_configured_credentials(self):
+        server = MagicMock()
         with (
-            patch.object(main, "RESEND_API_KEY", "re_test"),
-            patch.object(main, "RESEND_FROM_EMAIL", "sender@example.com"),
-            patch.object(main, "RESEND_TO_EMAIL", "recipient@example.com"),
-            patch.object(main.requests, "post", return_value=response) as post,
+            patch.object(main, "GMAIL_ADDRESS", "alerts@gmail.com"),
+            patch.object(main, "GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop"),
+            patch.object(main.smtplib, "SMTP") as smtp,
         ):
+            smtp.return_value.__enter__.return_value = server
             main.send_email("🚨 DOOMS Day Emergency 🚨", [], [], {"name": "Test"})
 
-        post.assert_called_once()
-        payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["from"], "sender@example.com")
-        self.assertEqual(payload["to"], ["recipient@example.com"])
-        self.assertIn("DOOMS Day Emergency", payload["subject"])
+        smtp.assert_called_once_with("smtp.gmail.com", 587, timeout=20)
+        server.starttls.assert_called_once()
+        server.login.assert_called_once_with("alerts@gmail.com", "abcdefghijklmnop")
+        sent_message = server.send_message.call_args.args[0]
+        self.assertEqual(sent_message["To"], "alerts@gmail.com")
+        self.assertIn("DOOMS Day Emergency", sent_message["Subject"])
 
     def test_main_fails_when_bms_fetch_fails(self):
         config = {
@@ -129,13 +127,15 @@ class DetectChangesTests(unittest.TestCase):
 
 
 class DynamicDateFetchTests(unittest.TestCase):
-    def test_fetches_each_open_date_discovered_from_bms(self):
+    def test_fetches_today_and_all_bms_dates_without_fallback_duplicates(self):
         initial_data = {"initial": True}
         date_18_data = {"date": "20261218"}
         date_19_data = {"date": "20261219"}
         initial_show = Mock(date_code="20261217")
         date_18_show = Mock(date_code="20261218")
         date_19_show = Mock(date_code="20261219")
+        date_20_data = {"date": "20261220"}
+        fallback_show = Mock(date_code="20261217")
         dates = [
             main.DateInfo("20261217", "BOOKABLE"),
             main.DateInfo("20261218", "AVAILABLE"),
@@ -147,18 +147,31 @@ class DynamicDateFetchTests(unittest.TestCase):
             patch.object(
                 main,
                 "fetch_bms",
-                side_effect=[initial_data, date_18_data, date_19_data],
+                side_effect=[
+                    initial_data,
+                    {"date": "20261201"},
+                    date_18_data,
+                    date_19_data,
+                    date_20_data,
+                ],
             ) as fetch,
             patch.object(main, "parse_dates", return_value=dates),
             patch.object(
                 main,
                 "parse_shows",
-                side_effect=[[initial_show], [date_18_show], [date_19_show]],
+                side_effect=[
+                    [initial_show],
+                    [fallback_show],
+                    [date_18_show],
+                    [date_19_show],
+                    [],
+                ],
             ),
         ):
             data, fetched_dates, shows, failed_dates = (
                 main.fetch_dynamic_schedule(
-                    "ET00526312", "CHEN", "chennai", "13.056", "80.206", "tf3"
+                    "ET00526312", "CHEN", "chennai", "13.056", "80.206", "tf3",
+                    "20261201",
                 )
             )
 
@@ -168,7 +181,7 @@ class DynamicDateFetchTests(unittest.TestCase):
         self.assertEqual(failed_dates, [])
         self.assertEqual(
             [call.args[1] for call in fetch.call_args_list],
-            ["", "20261218", "20261219"],
+            ["", "20261201", "20261218", "20261219", "20261220"],
         )
 
 
