@@ -1,4 +1,3 @@
-cat > .github/workflows/bms-checker.yml <<'EOF'
 name: BMS Ticket Checker
 
 on:
@@ -28,14 +27,12 @@ jobs:
 
       - name: Run checker
         env:
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
-          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
-          BMS_URL: https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/ET00526312
-          BMS_DATES: '20261217'
-          BMS_THEATRE: Rakki
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          BMS_URL: ${{ vars.BMS_URL }}
+          BMS_THEATRE: "Rakki Cinemas: OMR, Kelambakkam"
           BMS_TIME: ''
-        run: uv run --with curl_cffi main.py
+        run: uv run main.py
 
       - name: Commit updated state
         run: |
@@ -43,4 +40,3 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add bms_state.json
           git diff --cached --quiet || (git commit -m "chore: update bms_state.json [skip ci]" && git push)
-EOF

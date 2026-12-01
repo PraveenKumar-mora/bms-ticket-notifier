@@ -10,29 +10,28 @@ import os
 import re
 import sys
 import json
+import smtplib
+from email.message import EmailMessage
 from html import escape
 from datetime import datetime
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
-import requests
+from zoneinfo import ZoneInfo
 from curl_cffi import requests as cffi_requests
 
 # ──────────────────────────────────────────────────────────────────────
 # CONFIGURATION — edit these or set via env vars
 # ──────────────────────────────────────────────────────────────────────
 CONFIG = {
-    "url": os.getenv(
-        "BMS_URL",
-        "https://in.bookmyshow.com/movies/chennai/dhurandhar-the-revenge/buytickets/ET00478890"
-    ),
+    "url": os.getenv("BMS_URL", "").strip(),
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
+    "force_notify": os.getenv("BMS_FORCE_NOTIFY", "").lower() in {"1", "true", "yes", "on"},
 }
 
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "")
+GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "")
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
 
 STATE_FILE = "bms_state.json"
 
@@ -268,6 +267,50 @@ def parse_shows(data):
     return shows
 
 
+def fetch_dynamic_schedule(
+    event_code, region_code, region_slug, lat, lon, geohash, today_code
+):
+    initial_data = fetch_bms(
+        event_code, "", region_code, region_slug, lat, lon, geohash
+    )
+    if initial_data is None:
+        return None, [], [], [""]
+
+    dates = parse_dates(initial_data)
+    shows = parse_shows(initial_data)
+    show_dates = {show.date_code for show in shows if show.date_code}
+    date_codes = list(dict.fromkeys(
+        [today_code] + [
+            date.date_code
+            for date in dates
+            if re.fullmatch(r"\d{8}", date.date_code)
+        ]
+    ))
+    failed_dates = []
+
+    for date_code in date_codes:
+        if date_code in show_dates:
+            continue
+
+        data = fetch_bms(
+            event_code, date_code, region_code, region_slug, lat, lon, geohash
+        )
+        if data is None:
+            failed_dates.append(date_code)
+            continue
+
+        date_shows = [
+            show for show in parse_shows(data)
+            if show.date_code == date_code
+        ]
+        shows.extend(date_shows)
+        show_dates.update(
+            show.date_code for show in date_shows if show.date_code
+        )
+
+    return initial_data, dates, shows, failed_dates
+
+
 # ──────────────────────────────────────────────────────────────────────
 # FILTERING
 # ──────────────────────────────────────────────────────────────────────
@@ -396,29 +439,20 @@ def detect_changes(old_state, new_state):
 
 
 # ──────────────────────────────────────────────────────────────────────
-# EMAIL NOTIFICATION (Resend)
+# EMAIL NOTIFICATION (Gmail SMTP)
 # ──────────────────────────────────────────────────────────────────────
+DOOMS_DAY_EMERGENCY = "🚨 DOOMS Day Emergency 🚨"
+
+
+def emergency_subject(movie_name, change_count):
+    return f"{DOOMS_DAY_EMERGENCY}: {movie_name} - {change_count} change(s)"
+
+
 def _cat_status_label(status):
     return AVAIL_STATUS_MAP.get(status, ("UNKNOWN", ""))[0]
 
 
 def send_email(subject, changes, shows, movie_info):
-    api_key = RESEND_API_KEY.strip()
-    to = RESEND_TO_EMAIL.strip()
-    frm = RESEND_FROM_EMAIL.strip()
-
-    missing = [
-        name for name, value in (
-            ("RESEND_API_KEY", api_key),
-            ("RESEND_TO_EMAIL", to),
-            ("RESEND_FROM_EMAIL", frm),
-        )
-        if not value
-    ]
-    if missing:
-        print(f"  ❌ Missing email configuration: {', '.join(missing)}")
-        sys.exit(1)
-
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
     movie_name = movie_info.get("name", "Movie")
 
@@ -481,8 +515,11 @@ def send_email(subject, changes, shows, movie_info):
 <head><meta charset="utf-8"></head>
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;
              font-size:14px;color:#333;background:#fff;">
-    <h2 style="margin:0 0 4px 0;font-size:18px;color:#111;">
-        BMS Alert: {escape(movie_name)}
+    <h2 style="margin:0 0 4px 0;font-size:18px;">
+        <span style="color:#c00000;font-weight:bold;">
+            {escape(DOOMS_DAY_EMERGENCY)}
+        </span>
+        <span style="color:#111;">BMS Alert: {escape(movie_name)}</span>
     </h2>
     <p style="margin:0 0 20px 0;font-size:13px;color:#666;">
         {escape(now_str)}
@@ -519,26 +556,34 @@ def send_email(subject, changes, shows, movie_info):
     plain = "\n".join(plain_lines)
 
     try:
-        resp = requests.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "from": frm, "to": [to],
-                "subject": subject,
-                "text": plain, "html": html,
-            },
-            timeout=15,
-        )
-        if resp.status_code in (200, 201):
-            print(f"  ✅ Email sent to {to}")
-        else:
-            print(f"  ❌ Resend {resp.status_code}: {resp.text}")
+        gmail_address = GMAIL_ADDRESS.strip()
+        app_password = "".join(GMAIL_APP_PASSWORD.split())
+        missing = [
+            name for name, value in (
+                ("GMAIL_ADDRESS", gmail_address),
+                ("GMAIL_APP_PASSWORD", app_password),
+            )
+            if not value
+        ]
+        if missing:
+            print(f"  ❌ Missing email configuration: {', '.join(missing)}")
             sys.exit(1)
-    except Exception as e:
-        print(f"  ❌ Email failed: {e}")
+
+        msg = EmailMessage()
+        msg["From"] = gmail_address
+        msg["To"] = gmail_address
+        msg["Subject"] = subject
+        msg.set_content(plain)
+        msg.add_alternative(html, subtype="html")
+
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+            server.starttls()
+            server.login(gmail_address, app_password)
+            server.send_message(msg)
+
+        print(f"  ✅ Email sent to {gmail_address}")
+    except (OSError, smtplib.SMTPException) as e:
+        print(f"  ❌ Email delivery failed: {e}")
         sys.exit(1)
 
 
@@ -550,6 +595,10 @@ def main():
     print(f"[{now_str}] BMS Ticket Checker — CI mode")
 
     # Parse config
+    if not CONFIG["url"]:
+        print("  ❌ BMS_URL is required. Set it to the BookMyShow movie URL.")
+        sys.exit(1)
+
     parsed = parse_bms_url(CONFIG["url"])
     event_code = parsed["event_code"]
     region_slug = parsed["region_slug"]
@@ -570,10 +619,10 @@ def main():
     elif url_date:
         date_list = [url_date]
     else:
-        date_list = [""]
+        date_list = None
 
     print(f"  Event: {event_code}  Region: {region_code}  "
-          f"Dates: {date_list}")
+          f"Dates: {date_list if date_list is not None else 'discover from BMS'}")
 
     # Fetch data for each date
     all_shows = []
@@ -581,23 +630,34 @@ def main():
     movie_info = {"name": "Unknown", "language": ""}
     failed_dates = []
 
-    for dc in date_list:
-        data = fetch_bms(event_code, dc, region_code,
-                         region_slug_r, lat, lon, geohash)
-        if data is None:
-            print(f"  ⚠️  No data for date {dc or '(default)'}")
-            failed_dates.append(dc)
-            continue
-
-        if movie_info["name"] == "Unknown":
-            movie_info = parse_movie_info(data)
-
-        parsed_dates = parse_dates(data)
-        all_dates.extend(
-            date for date in parsed_dates
-            if not dc or date.date_code == dc
+    if date_list is None:
+        today_code = datetime.now(
+            ZoneInfo("Asia/Kolkata")
+        ).strftime("%Y%m%d")
+        data, all_dates, all_shows, failed_dates = fetch_dynamic_schedule(
+            event_code, region_code, region_slug_r, lat, lon, geohash,
+            today_code,
         )
-        all_shows.extend(parse_shows(data))
+        if data is not None:
+            movie_info = parse_movie_info(data)
+    else:
+        for dc in date_list:
+            data = fetch_bms(event_code, dc, region_code,
+                             region_slug_r, lat, lon, geohash)
+            if data is None:
+                print(f"  ⚠️  No data for date {dc or '(default)'}")
+                failed_dates.append(dc)
+                continue
+
+            if movie_info["name"] == "Unknown":
+                movie_info = parse_movie_info(data)
+
+            parsed_dates = parse_dates(data)
+            all_dates.extend(
+                date for date in parsed_dates
+                if not dc or date.date_code == dc
+            )
+            all_shows.extend(parse_shows(data))
 
     if failed_dates:
         failed = ", ".join(dc or "(default)" for dc in failed_dates)
@@ -616,15 +676,6 @@ def main():
 
     print(f"  🎬 {movie_info['name']}  {movie_info['language']}")
 
-    print(f"\nDEBUG: Total raw showtimes: {len(all_shows)}")
-
-    for s in all_shows:
-        print(
-            f"DEBUG: Venue={s.venue_name!r} | "
-            f"Date={s.date_code!r} | "
-            f"Time={s.time!r} | "
-            f"TimeCode={s.time_code!r}"
-        )
     # Apply filters
     filtered = filter_shows(
         all_shows,
@@ -645,8 +696,14 @@ def main():
         for c in changes:
             print(f"     {c}")
         send_email(
-            f"BMS Alert: {movie_info['name']} - {len(changes)} change(s)",
+            emergency_subject(movie_info["name"], len(changes)),
             changes, filtered, movie_info,
+        )
+    elif CONFIG["force_notify"]:
+        print("\n  📧 Force notification enabled; sending current availability.")
+        send_email(
+            emergency_subject(movie_info["name"], 0),
+            [], filtered, movie_info,
         )
     else:
         print("  ✅ No changes since last check.")

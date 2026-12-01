@@ -8,7 +8,7 @@ Runs on GitHub Actions every 5 minutes. GitHub-hosted scheduled workflows cannot
 
 1. Fetches showtimes from the BookMyShow API for a given movie URL
 2. Compares results with the previous check (stored in `bms_state.json`)
-3. Sends an HTML email via [Resend](https://resend.com) if anything changed (new shows, dates opening, availability updates)
+3. Sends an HTML email through Gmail if anything changed (new shows, dates opening, availability updates)
 
 ## Setup
 
@@ -20,13 +20,12 @@ Go to **Settings → Secrets and variables → Actions** and add:
 
 | Secret | Description |
 |--------|-------------|
-| `RESEND_API_KEY` | API key from [resend.com](https://resend.com) |
-| `RESEND_FROM_EMAIL` | Email address to send notifications (use your own domain email or anything@resend.dev) |
-| `RESEND_TO_EMAIL` | Email address to receive notifications |
+| `GMAIL_ADDRESS` | Gmail address used to send and receive alerts |
+| `GMAIL_APP_PASSWORD` | Gmail app password (requires 2-Step Verification) |
 
 ### 3. Monitoring configuration
 
-The workflow is configured to monitor **Avengers: Doomsday** at Rakki Cinemas in Chennai for **December 17, 2026**. To change the movie, date, theatre, or time filter, edit the `BMS_URL`, `BMS_DATES`, `BMS_THEATRE`, and `BMS_TIME` values in `.github/workflows/bms-checker.yml`.
+Set the repository Actions variable `BMS_URL` to the BookMyShow URL for the movie to monitor. The workflow filters to `Rakki Cinemas: OMR, Kelambakkam` only. Every run checks today's date in Chennai and all dates currently listed by BookMyShow. The movie can be changed by updating `BMS_URL`, without editing the workflow.
 
 **Time periods:** `morning` (6–12), `afternoon` (12–16), `evening` (16–19), `night` (19–24)
 
@@ -40,17 +39,10 @@ Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync --frozen
-
-export BMS_URL="https://in.bookmyshow.com/movies/chennai/.../ET00123456"
-export BMS_DATES="20260318,20260319"
-export BMS_THEATRE="PVR"
-export BMS_TIME="evening,night"
-export RESEND_API_KEY="re_..."
-export RESEND_TO_EMAIL="you@example.com"
-export RESEND_TO_EMAIL="python@resend.dev"
-
-uv run main.py
+uv run --env-file .env main.py
 ```
+
+Keep `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in the local `.env` file; do not commit it. For GitHub Actions, configure them as repository Actions secrets instead.
 
 ## Notifications
 

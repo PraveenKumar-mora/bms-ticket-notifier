@@ -1,4 +1,39 @@
 {
-  "shows": {},
-  "dates": {}
+  "shows": {
+    "RAKK|6144|20261201|Tickets": {
+      "venue": "Rakki Cinemas: OMR, Kelambakkam",
+      "time": "10:30 AM",
+      "date": "20261201",
+      "cat": "Tickets",
+      "price": "0",
+      "status": "3"
+    },
+    "RAKK|6145|20261201|Tickets": {
+      "venue": "Rakki Cinemas: OMR, Kelambakkam",
+      "time": "02:30 PM",
+      "date": "20261201",
+      "cat": "Tickets",
+      "price": "0",
+      "status": "3"
+    },
+    "RAKK|6146|20261201|Tickets": {
+      "venue": "Rakki Cinemas: OMR, Kelambakkam",
+      "time": "06:30 PM",
+      "date": "20261201",
+      "cat": "Tickets",
+      "price": "0",
+      "status": "3"
+    },
+    "RAKK|6147|20261201|Tickets": {
+      "venue": "Rakki Cinemas: OMR, Kelambakkam",
+      "time": "10:25 PM",
+      "date": "20261201",
+      "cat": "Tickets",
+      "price": "0",
+      "status": "3"
+    }
+  },
+  "dates": {
+    "20261201": "BOOKABLE"
+  }
 }
