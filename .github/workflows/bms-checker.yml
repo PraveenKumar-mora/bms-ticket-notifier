@@ -31,7 +31,6 @@ jobs:
           RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
           BMS_URL: https://in.bookmyshow.com/movies/chennai/avengers-doomsday/buytickets/ET00526312
-          BMS_DATES: '20261217'
           BMS_THEATRE: Rakki
           BMS_TIME: ''
         run: uv run --with curl_cffi main.py

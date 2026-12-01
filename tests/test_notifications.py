@@ -128,5 +128,49 @@ class DetectChangesTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 1)
 
 
+class DynamicDateFetchTests(unittest.TestCase):
+    def test_fetches_each_open_date_discovered_from_bms(self):
+        initial_data = {"initial": True}
+        date_18_data = {"date": "20261218"}
+        date_19_data = {"date": "20261219"}
+        initial_show = Mock(date_code="20261217")
+        date_18_show = Mock(date_code="20261218")
+        date_19_show = Mock(date_code="20261219")
+        dates = [
+            main.DateInfo("20261217", "BOOKABLE"),
+            main.DateInfo("20261218", "AVAILABLE"),
+            main.DateInfo("20261219", "AVAILABLE"),
+            main.DateInfo("20261220", "NOT_OPEN"),
+        ]
+
+        with (
+            patch.object(
+                main,
+                "fetch_bms",
+                side_effect=[initial_data, date_18_data, date_19_data],
+            ) as fetch,
+            patch.object(main, "parse_dates", return_value=dates),
+            patch.object(
+                main,
+                "parse_shows",
+                side_effect=[[initial_show], [date_18_show], [date_19_show]],
+            ),
+        ):
+            data, fetched_dates, shows, failed_dates = (
+                main.fetch_dynamic_schedule(
+                    "ET00526312", "CHEN", "chennai", "13.056", "80.206", "tf3"
+                )
+            )
+
+        self.assertIs(data, initial_data)
+        self.assertEqual(fetched_dates, dates)
+        self.assertEqual(shows, [initial_show, date_18_show, date_19_show])
+        self.assertEqual(failed_dates, [])
+        self.assertEqual(
+            [call.args[1] for call in fetch.call_args_list],
+            ["", "20261218", "20261219"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

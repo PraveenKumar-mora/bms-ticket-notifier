@@ -273,6 +273,46 @@ def parse_shows(data):
     return shows
 
 
+def fetch_dynamic_schedule(
+    event_code, region_code, region_slug, lat, lon, geohash
+):
+    initial_data = fetch_bms(
+        event_code, "", region_code, region_slug, lat, lon, geohash
+    )
+    if initial_data is None:
+        return None, [], [], [""]
+
+    dates = parse_dates(initial_data)
+    shows = parse_shows(initial_data)
+    show_dates = {show.date_code for show in shows if show.date_code}
+    date_codes = list(dict.fromkeys(
+        date.date_code
+        for date in dates
+        if re.fullmatch(r"\d{8}", date.date_code)
+        and date.status != "NOT_OPEN"
+    ))
+    failed_dates = []
+
+    for date_code in date_codes:
+        if date_code in show_dates:
+            continue
+
+        data = fetch_bms(
+            event_code, date_code, region_code, region_slug, lat, lon, geohash
+        )
+        if data is None:
+            failed_dates.append(date_code)
+            continue
+
+        date_shows = parse_shows(data)
+        shows.extend(date_shows)
+        show_dates.update(
+            show.date_code for show in date_shows if show.date_code
+        )
+
+    return initial_data, dates, shows, failed_dates
+
+
 # ──────────────────────────────────────────────────────────────────────
 # FILTERING
 # ──────────────────────────────────────────────────────────────────────
@@ -616,10 +656,10 @@ def main():
     elif url_date:
         date_list = [url_date]
     else:
-        date_list = [""]
+        date_list = None
 
     print(f"  Event: {event_code}  Region: {region_code}  "
-          f"Dates: {date_list}")
+          f"Dates: {date_list if date_list is not None else 'discover from BMS'}")
 
     # Fetch data for each date
     all_shows = []
@@ -627,23 +667,30 @@ def main():
     movie_info = {"name": "Unknown", "language": ""}
     failed_dates = []
 
-    for dc in date_list:
-        data = fetch_bms(event_code, dc, region_code,
-                         region_slug_r, lat, lon, geohash)
-        if data is None:
-            print(f"  ⚠️  No data for date {dc or '(default)'}")
-            failed_dates.append(dc)
-            continue
-
-        if movie_info["name"] == "Unknown":
-            movie_info = parse_movie_info(data)
-
-        parsed_dates = parse_dates(data)
-        all_dates.extend(
-            date for date in parsed_dates
-            if not dc or date.date_code == dc
+    if date_list is None:
+        data, all_dates, all_shows, failed_dates = fetch_dynamic_schedule(
+            event_code, region_code, region_slug_r, lat, lon, geohash
         )
-        all_shows.extend(parse_shows(data))
+        if data is not None:
+            movie_info = parse_movie_info(data)
+    else:
+        for dc in date_list:
+            data = fetch_bms(event_code, dc, region_code,
+                             region_slug_r, lat, lon, geohash)
+            if data is None:
+                print(f"  ⚠️  No data for date {dc or '(default)'}")
+                failed_dates.append(dc)
+                continue
+
+            if movie_info["name"] == "Unknown":
+                movie_info = parse_movie_info(data)
+
+            parsed_dates = parse_dates(data)
+            all_dates.extend(
+                date for date in parsed_dates
+                if not dc or date.date_code == dc
+            )
+            all_shows.extend(parse_shows(data))
 
     if failed_dates:
         failed = ", ".join(dc or "(default)" for dc in failed_dates)
