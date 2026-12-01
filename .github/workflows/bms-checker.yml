@@ -1,4 +1,3 @@
-cat > .github/workflows/bms-checker.yml <<'EOF'
 name: BMS Ticket Checker
 
 on:
@@ -43,4 +42,3 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add bms_state.json
           git diff --cached --quiet || (git commit -m "chore: update bms_state.json [skip ci]" && git push)
-EOF
