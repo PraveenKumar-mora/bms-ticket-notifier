@@ -1,10 +1,18 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import main
 
 
 class DetectChangesTests(unittest.TestCase):
+    def test_emergency_subject_is_red_label_ready_with_siren_symbols(self):
+        subject = main.emergency_subject("Avengers: Doomsday", 3)
+
+        self.assertEqual(
+            subject,
+            "🚨 DOOMS Day Emergency 🚨: Avengers: Doomsday - 3 change(s)",
+        )
+
     def test_new_available_show_triggers_notification(self):
         old_state = {"shows": {}, "dates": {}}
         new_state = {
@@ -73,14 +81,32 @@ class DetectChangesTests(unittest.TestCase):
 
     def test_missing_email_configuration_fails(self):
         with (
+            patch.object(main, "GMAIL_ADDRESS", ""),
+            patch.object(main, "GMAIL_APP_PASSWORD", ""),
             patch.object(main, "RESEND_API_KEY", ""),
-            patch.object(main, "RESEND_TO_EMAIL", ""),
             patch.object(main, "RESEND_FROM_EMAIL", ""),
+            patch.object(main, "RESEND_TO_EMAIL", ""),
         ):
             with self.assertRaises(SystemExit) as error:
                 main.send_email("subject", [], [], {})
 
         self.assertEqual(error.exception.code, 1)
+
+    def test_resend_email_is_sent_with_configured_credentials(self):
+        response = Mock(ok=True)
+        with (
+            patch.object(main, "RESEND_API_KEY", "re_test"),
+            patch.object(main, "RESEND_FROM_EMAIL", "sender@example.com"),
+            patch.object(main, "RESEND_TO_EMAIL", "recipient@example.com"),
+            patch.object(main.requests, "post", return_value=response) as post,
+        ):
+            main.send_email("🚨 DOOMS Day Emergency 🚨", [], [], {"name": "Test"})
+
+        post.assert_called_once()
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["from"], "sender@example.com")
+        self.assertEqual(payload["to"], ["recipient@example.com"])
+        self.assertIn("DOOMS Day Emergency", payload["subject"])
 
     def test_main_fails_when_bms_fetch_fails(self):
         config = {

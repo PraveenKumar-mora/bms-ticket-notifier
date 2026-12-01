@@ -10,6 +10,8 @@ import os
 import re
 import sys
 import json
+import smtplib
+from email.message import EmailMessage
 from html import escape
 from datetime import datetime
 from dataclasses import dataclass, field
@@ -28,11 +30,14 @@ CONFIG = {
     "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
+    "force_notify": os.getenv("BMS_FORCE_NOTIFY", "").lower() in {"1", "true", "yes", "on"},
 }
 
+GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "")
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
 RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "")
+RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
 
 STATE_FILE = "bms_state.json"
 
@@ -396,29 +401,20 @@ def detect_changes(old_state, new_state):
 
 
 # ──────────────────────────────────────────────────────────────────────
-# EMAIL NOTIFICATION (Resend)
+# EMAIL NOTIFICATION (Gmail SMTP)
 # ──────────────────────────────────────────────────────────────────────
+DOOMS_DAY_EMERGENCY = "🚨 DOOMS Day Emergency 🚨"
+
+
+def emergency_subject(movie_name, change_count):
+    return f"{DOOMS_DAY_EMERGENCY}: {movie_name} - {change_count} change(s)"
+
+
 def _cat_status_label(status):
     return AVAIL_STATUS_MAP.get(status, ("UNKNOWN", ""))[0]
 
 
 def send_email(subject, changes, shows, movie_info):
-    api_key = RESEND_API_KEY.strip()
-    to = RESEND_TO_EMAIL.strip()
-    frm = RESEND_FROM_EMAIL.strip()
-
-    missing = [
-        name for name, value in (
-            ("RESEND_API_KEY", api_key),
-            ("RESEND_TO_EMAIL", to),
-            ("RESEND_FROM_EMAIL", frm),
-        )
-        if not value
-    ]
-    if missing:
-        print(f"  ❌ Missing email configuration: {', '.join(missing)}")
-        sys.exit(1)
-
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
     movie_name = movie_info.get("name", "Movie")
 
@@ -481,8 +477,11 @@ def send_email(subject, changes, shows, movie_info):
 <head><meta charset="utf-8"></head>
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;
              font-size:14px;color:#333;background:#fff;">
-    <h2 style="margin:0 0 4px 0;font-size:18px;color:#111;">
-        BMS Alert: {escape(movie_name)}
+    <h2 style="margin:0 0 4px 0;font-size:18px;">
+        <span style="color:#c00000;font-weight:bold;">
+            {escape(DOOMS_DAY_EMERGENCY)}
+        </span>
+        <span style="color:#111;">BMS Alert: {escape(movie_name)}</span>
     </h2>
     <p style="margin:0 0 20px 0;font-size:13px;color:#666;">
         {escape(now_str)}
@@ -519,26 +518,73 @@ def send_email(subject, changes, shows, movie_info):
     plain = "\n".join(plain_lines)
 
     try:
-        resp = requests.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "from": frm, "to": [to],
-                "subject": subject,
-                "text": plain, "html": html,
-            },
-            timeout=15,
-        )
-        if resp.status_code in (200, 201):
-            print(f"  ✅ Email sent to {to}")
-        else:
-            print(f"  ❌ Resend {resp.status_code}: {resp.text}")
+        resend_api_key = RESEND_API_KEY.strip()
+        resend_from_email = RESEND_FROM_EMAIL.strip()
+        resend_to_email = RESEND_TO_EMAIL.strip()
+
+        if resend_api_key:
+            missing = [
+                name for name, value in (
+                    ("RESEND_FROM_EMAIL", resend_from_email),
+                    ("RESEND_TO_EMAIL", resend_to_email),
+                )
+                if not value
+            ]
+            if missing:
+                print(f"  ❌ Missing email configuration: {', '.join(missing)}")
+                sys.exit(1)
+
+            response = requests.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {resend_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": resend_from_email,
+                    "to": [resend_to_email],
+                    "subject": subject,
+                    "text": plain,
+                    "html": html,
+                },
+                timeout=20,
+            )
+            if not response.ok:
+                detail = response.text.strip() or str(response.status_code)
+                print(f"  ❌ Resend email failed: {detail}")
+                sys.exit(1)
+
+            print(f"  ✅ Email sent to {resend_to_email}")
+            return
+
+        gmail_address = GMAIL_ADDRESS.strip()
+        app_password = "".join(GMAIL_APP_PASSWORD.split())
+        missing = [
+            name for name, value in (
+                ("GMAIL_ADDRESS", gmail_address),
+                ("GMAIL_APP_PASSWORD", app_password),
+            )
+            if not value
+        ]
+        if missing:
+            print(f"  ❌ Missing email configuration: {', '.join(missing)}")
             sys.exit(1)
-    except Exception as e:
-        print(f"  ❌ Email failed: {e}")
+
+        msg = EmailMessage()
+        msg["From"] = gmail_address
+        msg["To"] = gmail_address
+        msg["Subject"] = subject
+        msg.set_content(plain)
+        msg.add_alternative(html, subtype="html")
+
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+            server.starttls()
+            server.login(gmail_address, app_password)
+            server.send_message(msg)
+
+        print(f"  ✅ Email sent to {gmail_address}")
+    except (OSError, smtplib.SMTPException, requests.RequestException) as e:
+        print(f"  ❌ Email delivery failed: {e}")
         sys.exit(1)
 
 
@@ -645,8 +691,14 @@ def main():
         for c in changes:
             print(f"     {c}")
         send_email(
-            f"BMS Alert: {movie_info['name']} - {len(changes)} change(s)",
+            emergency_subject(movie_info["name"], len(changes)),
             changes, filtered, movie_info,
+        )
+    elif CONFIG["force_notify"]:
+        print("\n  📧 Force notification enabled; sending current availability.")
+        send_email(
+            emergency_subject(movie_info["name"], 0),
+            [], filtered, movie_info,
         )
     else:
         print("  ✅ No changes since last check.")
