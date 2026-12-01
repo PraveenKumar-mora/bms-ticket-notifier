@@ -25,7 +25,7 @@ Go to **Settings → Secrets and variables → Actions** and add:
 
 ### 3. Monitoring configuration
 
-Set the repository Actions variable `BMS_URL` to the BookMyShow URL for the movie to monitor. Set `BMS_THEATRE` in the workflow to `Rakki`. Every run checks today's date in Chennai and all dates currently listed by BookMyShow. The movie can be changed by updating `BMS_URL`, without editing the workflow.
+Set the repository Actions variable `BMS_URL` to the BookMyShow URL for the movie to monitor. The workflow filters to `Rakki Cinemas: OMR, Kelambakkam` only. Every run checks today's date in Chennai and all dates currently listed by BookMyShow. The movie can be changed by updating `BMS_URL`, without editing the workflow.
 
 **Time periods:** `morning` (6–12), `afternoon` (12–16), `evening` (16–19), `night` (19–24)
 

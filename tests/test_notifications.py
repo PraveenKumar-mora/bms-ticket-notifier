@@ -79,6 +79,27 @@ class DetectChangesTests(unittest.TestCase):
 
         self.assertEqual(main.detect_changes(old_state, new_state), [])
 
+    def test_theatre_filter_excludes_other_locations(self):
+        rakki_show = Mock(
+            venue_name="Rakki Cinemas: OMR, Kelambakkam",
+            date_code="20261217",
+            time_code="",
+        )
+        other_show = Mock(
+            venue_name="PVR Cinemas: Chennai",
+            date_code="20261217",
+            time_code="",
+        )
+
+        filtered = main.filter_shows(
+            [rakki_show, other_show],
+            "Rakki Cinemas: OMR, Kelambakkam",
+            "",
+            "",
+        )
+
+        self.assertEqual(filtered, [rakki_show])
+
     def test_missing_email_configuration_fails(self):
         with (
             patch.object(main, "GMAIL_ADDRESS", ""),

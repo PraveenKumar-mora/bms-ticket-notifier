@@ -676,15 +676,6 @@ def main():
 
     print(f"  🎬 {movie_info['name']}  {movie_info['language']}")
 
-    print(f"\nDEBUG: Total raw showtimes: {len(all_shows)}")
-
-    for s in all_shows:
-        print(
-            f"DEBUG: Venue={s.venue_name!r} | "
-            f"Date={s.date_code!r} | "
-            f"Time={s.time!r} | "
-            f"TimeCode={s.time_code!r}"
-        )
     # Apply filters
     filtered = filter_shows(
         all_shows,
